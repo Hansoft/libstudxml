@@ -106,6 +106,10 @@ namespace xml
       XML_SetNamespaceDeclHandler (p_,
                                    &start_namespace_decl_,
                                    &end_namespace_decl_);
+
+    // Document type declarations are refused, see start_doctype_decl_().
+    //
+    XML_SetStartDoctypeDeclHandler (p_, &start_doctype_decl_);
   }
 
   void parser::
@@ -113,10 +117,13 @@ namespace xml
   {
     XML_Error e (XML_GetErrorCode (p_));
 
+    if (e == XML_ERROR_ABORTED && doctype_)
+      throw parsing (*this, "document type declaration not allowed");
+
     if (e == XML_ERROR_ABORTED)
     {
-      // For now we only abort the parser in the characters_() and
-      // start_element_() handlers.
+      // Apart from start_doctype_decl_(), we only abort the parser in the
+      // characters_() and start_element_() handlers.
       //
       switch (content ())
       {
@@ -701,6 +708,35 @@ namespace xml
         prefix = p + 1;
       }
     }
+  }
+
+  void XMLCALL parser::
+  start_doctype_decl_ (void* v,
+                       const XML_Char*,
+                       const XML_Char*,
+                       const XML_Char*,
+                       int)
+  {
+    parser& p (*static_cast<parser*> (v));
+
+    XML_ParsingStatus ps;
+    XML_GetParsingStatus (p.p_, &ps);
+
+    // Expat has a (mis)-feature of a possibily calling handlers even
+    // after the non-resumable XML_StopParser call.
+    //
+    if (ps.parsing == XML_FINISHED)
+      return;
+
+    // The documents we read (Office Open XML packages) may not contain a
+    // document type declaration. Stopping at its start, before Expat reads
+    // its internal subset, also keeps entity and attribute list declarations
+    // (entity expansion and other denial of service attacks) away from it.
+    //
+    p.line_ = XML_GetCurrentLineNumber (p.p_);
+    p.column_ = XML_GetCurrentColumnNumber (p.p_);
+    p.doctype_ = true;
+    XML_StopParser (p.p_, false);
   }
 
   void XMLCALL parser::

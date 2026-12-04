@@ -356,6 +356,13 @@ namespace xml
     static void XMLCALL
     end_namespace_decl_ (void*, const XML_Char*);
 
+    static void XMLCALL
+    start_doctype_decl_ (void*,
+                         const XML_Char*,
+                         const XML_Char*,
+                         const XML_Char*,
+                         int);
+
   private:
     void
     init ();
@@ -386,6 +393,7 @@ namespace xml
     XML_Parser p_;
     std::size_t depth_;
     bool accumulate_; // Whether we are accumulating character content.
+    bool doctype_ = false; // Whether we stopped at a document type declaration.
     enum {state_next, state_peek} state_;
     event_type event_;
     event_type queue_;
